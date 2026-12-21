@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+@import '@heroui/styles';
+@import '@heroui-pro/react/css';
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: "Noto Sans JP", "Yu Gothic UI", "Hiragino Sans", sans-serif; overflow: hidden; }
+/* 境目を動かしているあいだ、マウスの動きをインラインフレームに取られないようにする */
+:has([data-separator=active]) iframe { pointer-events: none; }

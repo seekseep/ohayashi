@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "おはやし",
+  "version": "../package.json",
+  "identifier": "work.yokoyamakikaku.ohayashi",
+  "build": {
+    "beforeDevCommand": "npm run agent && npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run agent && npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "おはやし",
+        "width": 1440,
+        "height": 900
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http://127.0.0.1:*"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "dmg"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "resources/agent.mjs": "agent.mjs"
+    },
+    "windows": {
+      "nsis": {
+        "languages": [
+          "Japanese"
+        ]
+      }
+    },
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  }
+}
