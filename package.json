@@ -1,7 +1,7 @@
 {
   "name": "ohayashi",
   "private": true,
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,8 @@
     "@react-aria/utils": "^3.34.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "marked": "^18.4.2",
     "motion": "^15.0.3",
     "react": "^19.3.1",

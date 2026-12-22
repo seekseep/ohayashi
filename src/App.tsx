@@ -9,6 +9,7 @@ import { openWindow, useShare, type Section } from './shared';
 import { Side, type Act } from './Side';
 import { useLesson, type Lesson } from './useLesson';
 import { Work, type Ask } from './Work';
+import { Update } from './Update';
 
 /** 主のウィンドウ。左の一覧から教材を選び、チャットで直しながらサイトを見る */
 export function App() {
@@ -155,6 +156,7 @@ export function App() {
         />
       )}
       <main className="flex min-w-0 flex-1 flex-col">
+        <Update />
         {error && (
           <Alert status="danger" className="flex-none rounded-none">
             <Alert.Indicator />
