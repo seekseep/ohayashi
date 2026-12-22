@@ -347,7 +347,9 @@ fn resolve(sites: &HashMap<String, (PathBuf, u64)>, url: &str) -> Option<PathBuf
     let mut parts = path.trim_start_matches('/').splitn(2, '/');
     let (dist, _) = sites.get(parts.next()?)?;
     let rest = Path::new(parts.next().unwrap_or(""));
-    if !rest.components().all(|c| matches!(c, Component::Normal(_))) {
+    // ドライブ名（C:）や \ の区切りは、Mac でもただの名前として通るので、どの OS でも断る
+    let plain = |c: Component| matches!(c, Component::Normal(n) if !n.to_string_lossy().contains([':', '\\']));
+    if !rest.components().all(plain) {
         return None;
     }
     let file = dist.join(rest);
