@@ -1,7 +1,9 @@
+import { LayoutSideContentLeft, Plus } from '@gravity-ui/icons';
 import { ContextMenu } from '@heroui-pro/react/context-menu';
+import { Segment } from '@heroui-pro/react/segment';
 import { AlertDialog, Button, Label, SearchField, Spinner } from '@heroui/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Mark, worst, type Check } from './Doctor';
+import { NavMark, type Check } from './Doctor';
 import type { Lesson } from './useLesson';
 
 export const nameOf = (l: Lesson) => l.title ?? l.meta.form?.topic ?? l.id;
@@ -24,7 +26,7 @@ type Props = {
   onHide: () => void;
 };
 
-/** 左の一覧。教材を選ぶ。下のメニューから、設定のウィンドウでルールやドクターを開く */
+/** 左の一覧。教材を選ぶ。探す欄の下で、教材とアーカイブを切り替える。下のメニューから、設定のウィンドウでルールやドクターを開く */
 export function Side(p: Props) {
   const [word, setWord] = useState('');
   const [archived, setArchived] = useState(false);
@@ -47,13 +49,14 @@ export function Side(p: Props) {
   const status = (l: Lesson) => (p.deleting.includes(l.id) ? '削除中' : l.id === p.running ? '作業中' : l.meta.published ? '公開中' : l.built ? '' : '途中');
 
   return (
-    <nav aria-label="教材とメニュー" className="flex w-60 flex-none flex-col gap-2 p-3">
+    <nav aria-label="教材とメニュー" className="flex w-60 flex-none flex-col gap-2 border-r border-separator p-3">
       <div className="flex items-center gap-1">
         <Button className="flex-1" isDisabled={p.busy} onPress={p.onNew}>
-          ＋ 新しく作る
+          <Plus />
+          新しく作る
         </Button>
         <Button isIconOnly variant="ghost" aria-label="一覧を閉じる" onPress={p.onHide}>
-          ◧
+          <LayoutSideContentLeft />
         </Button>
       </div>
       <SearchField aria-label="教材を探す（Ctrl K）" value={word} onChange={setWord}>
@@ -63,16 +66,16 @@ export function Side(p: Props) {
           <SearchField.ClearButton />
         </SearchField.Group>
       </SearchField>
-      <div className="mt-1 flex items-center justify-between px-3 text-xs text-muted">
-        <span>{archived ? 'アーカイブ' : '教材'}</span>
-        {archived && (
-          <button type="button" className="underline" onClick={() => setArchived(false)}>
-            教材に戻る
-          </button>
-        )}
-      </div>
+      <Segment aria-label="一覧に出す教材" size="sm" className="w-full" selectedKey={archived ? 'archived' : 'active'} onSelectionChange={(key) => setArchived(key === 'archived')}>
+        <Segment.Item id="active" className="flex-1">
+          教材
+        </Segment.Item>
+        <Segment.Item id="archived" className="flex-1">
+          アーカイブ{old.length ? ` ${old.length}` : ''}
+        </Segment.Item>
+      </Segment>
       <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto">
-        {shown?.length === 0 && <li className="px-3 text-sm text-muted">{word ? '見つかりません' : 'まだありません'}</li>}
+        {shown?.length === 0 && <li className="px-3 text-sm text-muted">{word ? '見つかりません' : archived ? 'アーカイブした教材はありません' : 'まだありません'}</li>}
         {shown?.map((l) => (
           <li key={l.id}>
             <ContextMenu isDisabled={p.deleting.includes(l.id)}>
@@ -124,10 +127,7 @@ export function Side(p: Props) {
         <Item now={false} onPress={p.onRules}>
           ルール
         </Item>
-        <Item now={false} onPress={() => setArchived(true)} end={old.length || ''}>
-          アーカイブ
-        </Item>
-        <Item now={false} onPress={p.onDoctor} label={need ? `ドクター。対応が必要なものが ${need} 件` : 'ドクター'} end={p.checks ? <Mark level={worst(p.checks)} /> : <Spinner size="sm" />}>
+        <Item now={false} onPress={p.onDoctor} label={need ? `ドクター。対応が必要なものが ${need} 件` : 'ドクター'} end={p.checks ? <NavMark checks={p.checks} /> : <Spinner size="sm" />}>
           ドクター
         </Item>
         <Item now={false} onPress={p.onSettings}>

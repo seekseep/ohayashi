@@ -1,3 +1,4 @@
+import { LayoutSideContentLeft, Plus } from '@gravity-ui/icons';
 import { Alert, Button, Spinner } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
@@ -131,7 +132,7 @@ export function App() {
     );
   const menu = !showSide && (
     <Button isIconOnly size="sm" variant="ghost" aria-label="一覧を開く" onPress={() => setShowSide(true)}>
-      ◧
+      <LayoutSideContentLeft />
     </Button>
   );
   return (
@@ -189,7 +190,8 @@ export function App() {
                 <p className="text-muted">作りたいものを選んでいくと、Claude がハンズオン教材のサイトを作ります</p>
                 {state.error && <p className="break-all text-danger">{state.error}</p>}
                 <Button size="lg" onPress={() => wizard(EMPTY)}>
-                  ＋ 新しく作る
+                  <Plus />
+                  新しく作る
                 </Button>
               </div>
             )}

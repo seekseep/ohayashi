@@ -1,3 +1,4 @@
+import { FolderPlus, Plus } from '@gravity-ui/icons';
 import { FileTree } from '@heroui-pro/react/file-tree';
 import { Resizable } from '@heroui-pro/react/resizable';
 import { Alert, AlertDialog, Button, Card, Input, Label, TextArea, TextField } from '@heroui/react';
@@ -164,10 +165,12 @@ export function Rules({ chat }: { chat: ChatState }) {
               <section aria-label="ルールの一覧" className="flex min-h-0 flex-col border-r border-separator">
                 <div className="flex flex-none gap-2 p-3">
                   <Button size="sm" isDisabled={busy || !state} onPress={() => void add()}>
-                    ＋ ルール
+                    <Plus />
+                    ルール
                   </Button>
                   <Button size="sm" variant="outline" isDisabled={busy || !state} onPress={() => setFolderName('')}>
-                    ＋ フォルダ
+                    <FolderPlus />
+                    フォルダ
                   </Button>
                 </div>
                 {folderName !== null && (
@@ -202,7 +205,7 @@ export function Rules({ chat }: { chat: ChatState }) {
                   dragAndDropHooks={dragAndDropHooks}
                   renderEmptyState={() => (
                     <p className="p-3 text-sm text-muted">
-                      {state ? 'まだルールがありません。「＋ ルール」で書くか、教材のチャットで直したときに「追加する」を選ぶと、ここに入ります。' : '読んでいます'}
+                      {state ? 'まだルールがありません。「ルール」で書くか、教材のチャットで直したときに「追加する」を選ぶと、ここに入ります。' : '読んでいます'}
                     </p>
                   )}
                 >

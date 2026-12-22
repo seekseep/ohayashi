@@ -107,6 +107,7 @@ fn main() {
             rules::rules_give,
             rules::rules_take,
             open_url,
+            lesson::open_preview,
             open_window,
             close_window
         ])

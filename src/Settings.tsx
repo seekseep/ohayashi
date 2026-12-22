@@ -1,6 +1,6 @@
 import { Button, Card } from '@heroui/react';
 import { useEffect, useState } from 'react';
-import { Doctor, Mark, Rows, worst } from './Doctor';
+import { Doctor, NavMark, Rows } from './Doctor';
 import { FolderField } from './FolderField';
 import { Rules } from './Rules';
 import { order, useShared, type Section } from './shared';
@@ -30,7 +30,7 @@ export function SettingsWindow() {
   return (
     <div className="flex h-full bg-background">
       <nav aria-label="設定の項目" className="flex w-48 flex-none flex-col gap-0.5 p-3">
-        <Item now={now === 'ドクター'} onPress={() => setNow('ドクター')} label="ドクター" end={checks && <Mark level={worst(checks)} />}>
+        <Item now={now === 'ドクター'} onPress={() => setNow('ドクター')} label="ドクター" end={checks && <NavMark checks={checks} />}>
           ドクター
         </Item>
         {(['ルール', '保存場所', ...GROUPS.map(([title]) => title)] as Section[]).map((title) => (

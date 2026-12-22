@@ -191,6 +191,16 @@ pub fn set_root(lessons: State<Lessons>, path: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+/// 教材のサイトを、いつものブラウザで開く。この PC の配信（127.0.0.1）のページだけを開ける
+#[tauri::command]
+pub fn open_preview(lessons: State<Lessons>, url: String) -> Result<(), String> {
+    let ours = format!("http://127.0.0.1:{}/", lessons.port);
+    if !url.starts_with(&ours) || url.contains("..") {
+        return Err("開けない URL です".into());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// 公開先を決めるとサイトの base が変わるので、配信の URL もそれに合わせる
 #[tauri::command]
 pub fn preview(lessons: State<Lessons>, id: String) -> Option<Preview> {

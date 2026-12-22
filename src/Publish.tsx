@@ -1,5 +1,6 @@
+import { CircleCheckFill, CircleXmarkFill } from '@gravity-ui/icons';
 import { Stepper } from '@heroui-pro/react/stepper';
-import { Alert, AlertDialog, Button, Drawer, Input, Label, Radio, RadioGroup, Spinner, TextField } from '@heroui/react';
+import { Alert, AlertDialog, Button, ComboBox, Description, Drawer, Input, Label, ListBox, Radio, RadioGroup, Spinner, TextField } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
@@ -26,6 +27,7 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
   const [asking, setAsking] = useState(false);
   const [stopped, setStopped] = useState(false);
   const valid = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/.test(name) && !/\.github\.io$/i.test(name);
+  const ownerValid = isOwner(owner);
 
   async function work(label: string, job: () => Promise<void>) {
     setError('');
@@ -163,13 +165,10 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
             ) : !state ? null : stage === 0 ? (
               accounts?.length ? (
                 <>
-                  <RadioGroup variant="secondary" value={owner} onChange={setOwner}>
-                    <Label>どのアカウントに公開しますか？</Label>
-                    {accounts.map((a, i) => (
-                      <Choice key={a} value={a} title={a} about={i ? '組織' : '自分のアカウント'} />
-                    ))}
-                  </RadioGroup>
-                  <Button fullWidth onPress={() => setStage(1)}>次へ</Button>
+                  <AccountField accounts={accounts} owner={owner} setOwner={setOwner} label="どのアカウントに公開しますか？" />
+                  <Button fullWidth isDisabled={!ownerValid} onPress={() => setStage(1)}>
+                    次へ
+                  </Button>
                 </>
               ) : (
                 <>
@@ -190,7 +189,7 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
                 </TextField>
                 {valid && (
                   <div role="status" className={`flex items-start gap-2 text-sm ${check ? (check.ok ? 'text-success' : 'text-danger') : 'text-muted'}`}>
-                    {check ? <span aria-hidden>{check.ok ? '✓' : '×'}</span> : <Spinner size="sm" />}
+                    {check ? check.ok ? <CircleCheckFill className="mt-0.5 flex-none" aria-hidden /> : <CircleXmarkFill className="mt-0.5 flex-none" aria-hidden /> : <Spinner size="sm" />}
                     <span className="min-w-0 flex-1 break-words">{check ? check.text : '作れるかを調べています'}</span>
                     {check && !check.ok && (
                       <Button size="sm" variant="outline" onPress={() => setTries(tries + 1)}>
@@ -292,6 +291,46 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
         </Drawer.Dialog>
       </Drawer.Content>
     </Drawer.Backdrop>
+  );
+}
+
+// GitHub のアカウント名・組織名に使える形（英数字と -、39 文字まで）
+export const isOwner = (s: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(s);
+
+/**
+ * 公開先のアカウント。候補は、ログインしている GitHub のアカウントと、入っている組織。
+ * 候補に出ない組織（gh の利用を許可していない組織など）も、名前を打てば選べる
+ */
+export function AccountField({ accounts, owner, setOwner, label }: { accounts: string[]; owner: string; setOwner: (s: string) => void; label: string }) {
+  return (
+    <ComboBox
+      fullWidth
+      allowsCustomValue
+      menuTrigger="focus"
+      inputValue={owner}
+      onInputChange={(v) => setOwner(v.trim())}
+      onSelectionChange={(key) => key != null && setOwner(String(key))}
+      defaultItems={accounts.map((a, i) => ({ id: a, about: i ? '組織' : '自分のアカウント' }))}
+    >
+      <Label>{label}</Label>
+      <ComboBox.InputGroup>
+        <Input placeholder="アカウント名か組織名" />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      {isOwner(owner) || !owner ? <Description>候補から選ぶか、名前を打ってください</Description> : <Description className="text-danger">英数字と - だけの名前です</Description>}
+      <ComboBox.Popover>
+        <ListBox>
+          {(a: { id: string; about: string }) => (
+            <ListBox.Item id={a.id} textValue={a.id}>
+              <span>
+                <strong className="block">{a.id}</strong>
+                <span className="text-sm text-muted">{a.about}</span>
+              </span>
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
   );
 }
 

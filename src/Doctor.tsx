@@ -1,4 +1,5 @@
-import { Button, Card } from '@heroui/react';
+import { CircleCheckFill, CircleXmarkFill, TriangleExclamationFill } from '@gravity-ui/icons';
+import { Button, Card, Chip } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
 
 export type Check = { name: string; why: string; required: boolean; level: 'ok' | 'warn' | 'error'; value: string; fix: string; url: string };
@@ -7,18 +8,25 @@ type Level = Check['level'];
 export const worst = (checks: Check[]): Level =>
   checks.some((c) => c.level === 'error') ? 'error' : checks.some((c) => c.level === 'warn') ? 'warn' : 'ok';
 
-const LOOK: Record<Level, [mark: string, name: string, className: string]> = {
-  ok: ['✓', '問題なし', 'bg-success text-success-foreground'],
-  warn: ['!', '注意', 'bg-warning text-warning-foreground'],
-  error: ['×', 'エラー', 'bg-danger text-danger-foreground'],
+const LOOK: Record<Level, [Icon: typeof CircleCheckFill, name: string, className: string]> = {
+  ok: [CircleCheckFill, '問題なし', 'text-success'],
+  warn: [TriangleExclamationFill, '注意', 'text-warning'],
+  error: [CircleXmarkFill, 'エラー', 'text-danger'],
 };
 
 export function Mark({ level }: { level: Level }) {
-  const [mark, name, look] = LOOK[level];
+  const [Icon, name, look] = LOOK[level];
+  return <Icon role="img" aria-label={name} className={`size-5 flex-none ${look}`} />;
+}
+
+/** 一覧のドクターの横に出す印。そろっているときは何も出さず、対応が要るときだけ件数を出す */
+export function NavMark({ checks }: { checks: Check[] }) {
+  const need = checks.filter((c) => c.level !== 'ok').length;
+  if (!need) return null;
   return (
-    <span role="img" aria-label={name} className={`grid size-6 flex-none place-items-center rounded-full text-sm font-bold ${look}`}>
-      {mark}
-    </span>
+    <Chip size="sm" variant="soft" color={worst(checks) === 'error' ? 'danger' : 'warning'} aria-label={`対応が必要なものが ${need} 件`}>
+      {need}
+    </Chip>
   );
 }
 
@@ -36,9 +44,9 @@ export function Doctor({ checks, onRetry }: { checks: Check[] | null; onRetry: (
             {!checks
               ? '20 秒ほどかかることがあります'
               : worst(checks) === 'error'
-                ? '× は、直さないと教材を作れません。! は、使うテーマや公開のときだけ要ります'
+                ? '赤い印のものは、直さないと教材を作れません。黄色い印のものは、使うテーマや公開のときだけ要ります'
                 : need.length
-                  ? 'いまのままでも教材は作れます。! は、使うテーマや公開のときだけ要ります'
+                  ? 'いまのままでも教材は作れます。黄色い印のものは、使うテーマや公開のときだけ要ります'
                   : 'このまま教材を作れます'}
           </p>
         </div>

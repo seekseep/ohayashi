@@ -1,3 +1,4 @@
+import { ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUpRightFromSquare } from '@gravity-ui/icons';
 import { Resizable } from '@heroui-pro/react/resizable';
 import { Alert, Button, Spinner } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
@@ -91,8 +92,8 @@ export function Work({ state, menu, ask, onAsked, onRetry, onBack }: Props) {
           <Chat chat={state} onSend={state.send} isDisabled={busy} empty={preview ? '直したいところを書くと、Claude が教材を直します。' : ''} placeholder="「ここを直して」のように指示を書く" />
         </Resizable.Panel>
         <Resizable.Handle type="pill" aria-label="左右の幅を変える" />
-        <Resizable.Panel id="site" minSize="35%" className="flex min-h-0 flex-col pr-2 pb-2">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-separator bg-surface">
+        <Resizable.Panel id="site" minSize="35%" className="flex min-h-0 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-l border-separator bg-surface">
             {preview ? (
               <Browser url={preview.url} version={preview.version} />
             ) : (
@@ -114,7 +115,7 @@ function Title({ name, draft, setDraft, isDisabled, onRename }: TitleProps) {
       <h1 className="min-w-0 truncate font-bold">
         <button
           type="button"
-          className="max-w-80 truncate rounded px-1 align-middle"
+          className="max-w-full truncate rounded px-1 align-middle"
           title={`${name}（ダブルクリックで変えられます）`}
           aria-label={`サイト名 ${name}。変える`}
           disabled={isDisabled}
@@ -135,7 +136,7 @@ function Title({ name, draft, setDraft, isDisabled, onRename }: TitleProps) {
       autoFocus
       aria-label="サイト名"
       maxLength={100}
-      className="w-80 rounded border border-foreground bg-background px-2 py-1 font-bold"
+      className="min-w-0 flex-1 rounded border border-foreground bg-background px-2 py-1 font-bold"
       value={draft}
       onFocus={(e) => e.target.select()}
       onChange={(e) => setDraft(e.target.value)}
@@ -181,13 +182,15 @@ function Browser({ url, version }: { url: string; version: number }) {
   return (
     <>
       <div className="flex h-12 flex-none items-center gap-1 border-b border-separator px-3">
-        {[
-          ['←', '前のページ', 'back'],
-          ['→', '次のページ', 'forward'],
-          ['↻', '読み直す', 'reload'],
-        ].map(([mark, label, command]) => (
+        {(
+          [
+            [ArrowLeft, '前のページ', 'back'],
+            [ArrowRight, '次のページ', 'forward'],
+            [ArrowRotateRight, '読み直す', 'reload'],
+          ] as const
+        ).map(([Icon, label, command]) => (
           <Button key={command} isIconOnly size="sm" variant="ghost" aria-label={label} onPress={() => tell(command)}>
-            {mark}
+            <Icon />
           </Button>
         ))}
         <input
@@ -201,6 +204,15 @@ function Browser({ url, version }: { url: string; version: number }) {
             if (e.key === 'Escape') setDraft(null);
           }}
         />
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label="いつものブラウザで開く"
+          onPress={() => void invoke('open_preview', { url: `${root}${now.current === '/' ? '/' : now.current}` })}
+        >
+          <ArrowUpRightFromSquare />
+        </Button>
       </div>
       <iframe key={version} ref={frame} src={src} title="教材のプレビュー" className="min-h-0 w-full flex-1 border-0 bg-white" />
     </>

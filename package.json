@@ -1,7 +1,7 @@
 {
   "name": "ohayashi",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "agent": "node scripts/bundle-agent.mjs"
   },
   "dependencies": {
+    "@gravity-ui/icons": "^2.24.1",
     "@heroui-pro/react": "^1.1.1",
     "@heroui/react": "^3.2.9",
     "@heroui/styles": "^3.2.9",

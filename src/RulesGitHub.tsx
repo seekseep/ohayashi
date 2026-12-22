@@ -1,7 +1,8 @@
+import { CircleCheckFill, CircleXmarkFill } from '@gravity-ui/icons';
 import { Alert, Button, Drawer, Input, Label, RadioGroup, Spinner, TextField } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
-import { Choice } from './Publish';
+import { AccountField, Choice, isOwner } from './Publish';
 
 type Props = { repo: string | null; count: number; isOpen: boolean; onOpenChange: (open: boolean) => void; onChanged: () => Promise<unknown> };
 type Check = { how: 'new' | 'join' } | { problem: string };
@@ -31,7 +32,7 @@ export function RulesGitHub({ repo, count, isOpen, onOpenChange, onChanged }: Pr
   // 入力が止まって少したってから、GitHub に聞く
   useEffect(() => {
     setCheck(null);
-    if (!isOpen || repo || !owner || !valid) return;
+    if (!isOpen || repo || !isOwner(owner) || !valid) return;
     let old = false;
     const timer = setTimeout(() => {
       invoke<'new' | 'join'>('rules_check', { owner, name })
@@ -98,14 +99,7 @@ export function RulesGitHub({ repo, count, isOpen, onOpenChange, onChanged }: Pr
               <p>GitHub にログインしていません。「ドクター」の「GitHub アカウント」のとおりに、ログインしてください。</p>
             ) : (
               <>
-                {accounts.length > 1 && (
-                  <RadioGroup variant="secondary" value={owner} onChange={setOwner}>
-                    <Label>アカウント</Label>
-                    {accounts.map((a, i) => (
-                      <Choice key={a} value={a} title={a} about={i ? '組織' : '自分のアカウント'} />
-                    ))}
-                  </RadioGroup>
-                )}
+                <AccountField accounts={accounts} owner={owner} setOwner={setOwner} label="アカウント" />
                 <TextField value={name} onChange={setName} isInvalid={!valid}>
                   <Label>リポジトリ名</Label>
                   <Input />
@@ -113,7 +107,7 @@ export function RulesGitHub({ repo, count, isOpen, onOpenChange, onChanged }: Pr
                 </TextField>
                 {valid && (
                   <p role="status" className={`flex items-start gap-2 text-sm ${check ? (how ? 'text-success' : 'text-danger') : 'text-muted'}`}>
-                    {check ? <span aria-hidden>{how ? '✓' : '×'}</span> : <Spinner size="sm" />}
+                    {check ? how ? <CircleCheckFill className="mt-0.5 flex-none" aria-hidden /> : <CircleXmarkFill className="mt-0.5 flex-none" aria-hidden /> : <Spinner size="sm" />}
                     <span className="min-w-0 flex-1 break-words">
                       {!check ? '使えるかを調べています' : 'problem' in check ? check.problem : how === 'new' ? 'この名前で作れます' : 'もうあるルールのリポジトリです。この PC のルールと合わせます'}
                     </span>
