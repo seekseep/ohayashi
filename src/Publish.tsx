@@ -7,7 +7,7 @@ import type { Lesson, Published } from './useLesson';
 
 type PublishState = { repo: string | null; changes: { label: string; before: string; after: string }[]; commits: string[]; published: Published | null };
 const STAGES = ['アカウント', 'リポジトリ', '設定', 'プッシュ'];
-const PUSHING = ['GitHub に送っています', 'GitHub がサイトを作っています', '仕上げています'];
+const PUSHING = ['サイトを組み立てています', 'GitHub に送っています', '開けるようになるのを待っています'];
 const LOGIN = 'gh auth login -s workflow';
 
 /** 公開。アカウント → リポジトリ → 設定の変更 → プッシュを、1 段ずつ確かめて進める */
@@ -223,10 +223,6 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
                       <dd className="text-sm break-all">{c.after}</dd>
                     </div>
                   ))}
-                  <div>
-                    <dt className="font-bold">GitHub Pages</dt>
-                    <dd className="text-sm">main に送るたびに、サイトを作り直して公開する</dd>
-                  </div>
                 </dl>
                 <Button fullWidth onPress={() => void changeSettings()}>設定を変える</Button>
               </>
@@ -256,7 +252,7 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
                   </div>
                 )}
                 <p>
-                  <strong className="break-all">{state.repo}</strong> の main に送ります。
+                  <strong className="break-all">{state.repo}</strong> に、教材とサイトを送ります。
                   {!state.published && '送ると、サイトがだれでも見られるようになります。'}
                 </p>
                 <div>
@@ -299,7 +295,7 @@ export function Publish({ lesson, isOpen, onOpenChange }: { lesson: Lesson; isOp
   );
 }
 
-function Choice({ value, title, about }: { value: string; title: string; about: string }) {
+export function Choice({ value, title, about }: { value: string; title: string; about: string }) {
   return (
     <Radio value={value}>
       <Radio.Content>

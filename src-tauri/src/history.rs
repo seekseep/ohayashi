@@ -27,11 +27,22 @@ pub fn adopt(dir: &Path) -> Result<(), String> {
 }
 
 fn prepare(dir: &Path) -> Result<(), String> {
-    // 教材の作り方のデータと、この PC だけの設定は、教材の履歴に入れない
+    exclude(dir)?;
+    identity(dir)
+}
+
+/// 教材の作り方のデータと、ルールの写しと、この PC だけの設定は、教材の履歴に入れない
+pub fn exclude(dir: &Path) -> Result<(), String> {
+    if !dir.join(".git").is_dir() {
+        return Ok(());
+    }
     let info = dir.join(".git/info");
     fs::create_dir_all(&info)
-        .and_then(|_| fs::write(info.join("exclude"), ".claude/skills/handson-builder/\n.claude/settings.local.json\n.tmp*\n"))
-        .map_err(|e| e.to_string())?;
+        .and_then(|_| fs::write(info.join("exclude"), ".claude/skills/handson-builder/\n.claude/skills/ohayashi-rules/\n.claude/settings.local.json\n.tmp*\n"))
+        .map_err(|e| e.to_string())
+}
+
+pub fn identity(dir: &Path) -> Result<(), String> {
     // git の名前を決めていない PC でも、コミットできるようにする
     for (key, value) in [("user.name", "ohayashi"), ("user.email", "ohayashi@localhost")] {
         if run(dir, "git", &["config", key]).is_err() {

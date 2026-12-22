@@ -1,6 +1,7 @@
 //! ACP のエージェント（claude-agent-acp）を子プロセスで動かし、標準入出力を画面へ 1 行ずつ中継する。
 //! Claude のログインには関わらない。利用者の Claude Code のログインを、エージェントがそのまま使う。
 use std::{
+    collections::HashMap,
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
@@ -8,18 +9,24 @@ use std::{
 };
 use tauri::{path::BaseDirectory, AppHandle, Emitter, Manager, State};
 
-use crate::{lesson::Lessons, shell::{probe, quiet}};
+use crate::{lesson::Lessons, rules::Rules, shell::{probe, quiet}};
 
+/// 動いているエージェント。教材用（lesson）とルール用（rules）を、同時に動かせる
 #[derive(Default)]
-pub struct Agent(Mutex<Option<(Child, ChildStdin)>>);
+pub struct Agent(Mutex<HashMap<String, (Child, ChildStdin)>>);
 
 impl Agent {
-    pub fn kill(&self) {
-        if let Some((mut child, stdin)) = self.0.lock().unwrap().take() {
+    pub fn kill(&self, key: &str) {
+        let found = self.0.lock().unwrap().remove(key);
+        if let Some((mut child, stdin)) = found {
             drop(stdin);
             let _ = child.kill();
             let _ = child.wait();
         }
+    }
+
+    pub fn kill_all(&self) {
+        ["lesson", "rules"].iter().for_each(|k| self.kill(k));
     }
 }
 
@@ -41,11 +48,16 @@ fn claude() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn agent_start(app: AppHandle, agent: State<Agent>, lessons: State<Lessons>, dir: PathBuf) -> Result<(), String> {
-    if dir.parent() != Some(lessons.root().as_path()) {
+pub fn agent_start(app: AppHandle, agent: State<Agent>, lessons: State<Lessons>, rules: State<Rules>, key: String, dir: PathBuf) -> Result<(), String> {
+    let allowed = match key.as_str() {
+        "lesson" => dir.parent() == Some(lessons.root().as_path()),
+        "rules" => dir == rules.dir(),
+        _ => false,
+    };
+    if !allowed {
         return Err("教材のフォルダではありません".into());
     }
-    agent.kill();
+    agent.kill(&key);
     let mut child = agent_command(&app)?
         .current_dir(&dir)
         .stdin(Stdio::piped())
@@ -55,24 +67,24 @@ pub fn agent_start(app: AppHandle, agent: State<Agent>, lessons: State<Lessons>,
         .map_err(|e| format!("エージェントを起動できませんでした: {e}"))?;
     let stdin = child.stdin.take().unwrap();
     let stdout = child.stdout.take().unwrap();
-    *agent.0.lock().unwrap() = Some((child, stdin));
+    agent.0.lock().unwrap().insert(key.clone(), (child, stdin));
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            let _ = app.emit("agent-line", line);
+            let _ = app.emit(&format!("agent-line-{key}"), line);
         }
-        let _ = app.emit("agent-exit", "エージェントが終了しました");
+        let _ = app.emit(&format!("agent-exit-{key}"), "エージェントが終了しました");
     });
     Ok(())
 }
 
 #[tauri::command]
-pub fn agent_send(agent: State<Agent>, line: String) -> Result<(), String> {
+pub fn agent_send(agent: State<Agent>, key: String, line: String) -> Result<(), String> {
     let mut guard = agent.0.lock().unwrap();
-    let (_, stdin) = guard.as_mut().ok_or("エージェントが動いていません")?;
+    let (_, stdin) = guard.get_mut(&key).ok_or("エージェントが動いていません")?;
     writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn agent_stop(agent: State<Agent>) {
-    agent.kill();
+pub fn agent_stop(agent: State<Agent>, key: String) {
+    agent.kill(&key);
 }

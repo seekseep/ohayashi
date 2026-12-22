@@ -3,7 +3,7 @@
 テーマを選んで要望を伝えると、ハンズオン教材のサイトができるデスクトップアプリ（Windows・Mac）。
 利用者の PC に入っている Claude Code を ACP で動かし、[handson-builder](https://github.com/seekseep/handson-builder) で教材を作る。
 
-ダウンロード: https://seekseep.github.io/ohayashi/
+ダウンロード: https://handsondo.dev/ohayashi/（ページは [handsondo](https://github.com/seekseep/handsondo) の `hub/src/pages/ohayashi.astro`）
 
 ## 開発
 

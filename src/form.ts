@@ -12,6 +12,8 @@ export type Form = {
   level: string;
   motive: string;
   note: string;
+  /** 使わないルールのフォルダ。あとから増えたフォルダも使えるように、外したほうを覚える */
+  skipRules: string[];
 };
 
 export const EMPTY: Form = {
@@ -26,6 +28,7 @@ export const EMPTY: Form = {
   level: 'はじめて',
   motive: '興味本位',
   note: '',
+  skipRules: [],
 };
 
 export const THEMES: { id: Theme; name: string; tool: string; about: string }[] = [
@@ -107,13 +110,18 @@ export function topicsFor(form: Form): string[] {
 
 export const hasStackStep = (t: Theme | null) => t === 'web' || t === 'scratch';
 
-export function summary(f: Form): [step: string, label: string, value: string][] {
+/** ルールのフォルダと、中のルールのタイトル。「フォルダなし」の名前は空 */
+export type RuleFolder = { name: string; titles: string[] };
+export const folderLabel = (name: string) => name || 'フォルダなし';
+
+export function summary(f: Form, rules: RuleFolder[]): [step: string, label: string, value: string][] {
   const rows: [string, string, string][] = [
     ['テーマ', 'テーマ', themeName(f.theme) + (f.theme === 'sheet' && f.gas ? '（スプレッドシートも付ける）' : '')],
     ['テーマ', 'パソコン', f.os.join('・')],
   ];
   if (hasStackStep(f.theme)) rows.push(['構成', '構成', [f.tech.join('・'), f.techNote.trim()].filter(Boolean).join('。') || '（おまかせ）']);
   rows.push(['題材', '題材', f.topic], ['時間', '時間', `${f.hours} 時間`], ['対象者', '対象者', [f.age, f.level, f.motive].join('・')], ['対象者', 'ほかに', f.note.trim() || '（なし）']);
+  if (rules.length) rows.push(['ルール', 'ルール', rules.filter((r) => !f.skipRules.includes(r.name)).map((r) => folderLabel(r.name)).join('・') || '（使わない）']);
   return rows;
 }
 
@@ -129,7 +137,8 @@ function stack(f: Form): string {
 
 export function request(f: Form, id: string): string {
   const other = f.os.length === 2 ? 'Windows と macOS の両方。手順が違うところは両方書く' : `${f.os[0]} だけ。ほかの OS の手順は書かない`;
-  return `handson-builder スキル（.claude/skills/handson-builder）を使って、このフォルダにハンズオン教材を作ってください。
+  return `最初の一言から、報告はすべて日本語で書いてください。
+handson-builder スキル（.claude/skills/handson-builder）を使って、このフォルダにハンズオン教材を作ってください。
 
 - テーマ: ${stack(f)}
 - 題材: ${f.topic}
@@ -141,7 +150,7 @@ export function request(f: Form, id: string): string {
 - 要件はそろっているので、質問せずに最後まで進める
 - リポジトリ名は ${id}、GitHub のユーザー名は ohayashi-user として雛形の値を埋める
 - レクチャーは ${f.hours * 3} 個まで。図は各レクチャーのサムネイル 1 枚だけでよい
-- 「その他のハンズオン」のページは作らない
+- ハンズ音頭（handsondo.dev）用の部品や案内は入れない。「その他のハンズオン」は、README の節もページも作らない
 ${RULES}`;
 }
 
@@ -154,11 +163,12 @@ const GIT = `- 変更は git に残す。このフォルダでのコミットと
   - main やコミットがまだないときは、いまあるファイルで main に最初のコミットを作ってから始める
   - 履歴を書き換える操作や、変更を捨てる操作はしない。コミットに共著の表記は付けない`;
 
-const RULES = `${GIT}
+const RULES = `- 最初に ohayashi-rules スキル（.claude/skills/ohayashi-rules）を読み、利用者のルールを守る。指摘を直したあとにルールへ追加するかを聞く手順も、そこに従う
+${GIT}
 - git の push や GitHub の操作はしない。このフォルダの外のファイルは変えない
 - 最後に site で pnpm install と pnpm build を行い、site/dist ができたことを確かめる。サーバーは起動したままにしない
 - 動作確認でブラウザを使うときは、自分で起動したブラウザだけを操作する。空いているポートを使う
-- 途中の報告は、短い日本語で書く`;
+- 作業の区切りごとに、いま何をしているかを短い日本語の 1 文で書く。利用者は、その文だけで進み具合を見ている。毎回「いま」で始めない。英語や、ファイル名・コマンドの羅列では書かない`;
 
 /** 開き直した教材や、途中で止まった教材では、Claude は前のやり取りを知らない */
 export const resume = (text: string) => `このフォルダは handson-builder スキル（.claude/skills/handson-builder）で作っているハンズオン教材です。
@@ -167,3 +177,18 @@ ${text}
 
 進め方の決まり:
 ${RULES}`;
+
+/** ルールの整理を頼むとき、最初の指示に付ける */
+export const organize = (text: string) => `このフォルダには、利用者が決めた「教材づくりのルール」が入っています。整理を手伝ってください。
+
+${text}
+
+決まり:
+- 1 件が 1 つの .md。最初の行の「# 」のあとがタイトル、空行をはさんで残りが詳細。ファイル名はタイトルと同じにする（使えない文字は _ にする）
+- フォルダは分類。1 段だけにして、短い名前を付ける。README.md と . で始まるファイルは変えない
+- タイトルは、読めば何をするかがわかる 1 文。詳細には、どうするか、なぜか、どんなときに当てはまるかを書く
+- ルールの意味を変えたり、消したりするのは、頼まれたときだけ。重なっているものをまとめるときは、中身を落とさない
+- コミットや push はしない。利用者が画面で見てから、アプリの「保存」で残す
+- 「GitHub のルールとまとめて」と頼まれたときだけ、git merge --allow-unrelated-histories origin/main をして、両方の中身を残す形で直し、マージのコミットを作る。どちらを残すか迷うものは聞く。push はしない
+- このフォルダの外のファイルは変えない
+- 終わったら、何をどう変えたかを短い日本語で伝える`;

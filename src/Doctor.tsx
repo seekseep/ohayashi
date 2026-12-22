@@ -1,4 +1,4 @@
-import { Button, Card, Spinner } from '@heroui/react';
+import { Button, Card } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
 
 export type Check = { name: string; why: string; required: boolean; level: 'ok' | 'warn' | 'error'; value: string; fix: string; url: string };
@@ -13,7 +13,7 @@ const LOOK: Record<Level, [mark: string, name: string, className: string]> = {
   error: ['×', 'エラー', 'bg-danger text-danger-foreground'],
 };
 
-function Mark({ level }: { level: Level }) {
+export function Mark({ level }: { level: Level }) {
   const [mark, name, look] = LOOK[level];
   return (
     <span role="img" aria-label={name} className={`grid size-6 flex-none place-items-center rounded-full text-sm font-bold ${look}`}>
@@ -22,26 +22,14 @@ function Mark({ level }: { level: Level }) {
   );
 }
 
-/** 右上にいつも出すボタン */
-export function DoctorButton({ checks, onPress }: { checks: Check[] | null; onPress: () => void }) {
-  const count = checks?.filter((c) => c.level !== 'ok').length ?? 0;
-  return (
-    <Button variant="outline" size="sm" onPress={onPress} aria-label={count ? `ドクター。対応が必要なものが ${count} 件` : 'ドクター'}>
-      {checks ? <Mark level={worst(checks)} /> : <Spinner size="sm" />}
-      ドクター
-      {count > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1 text-xs font-bold text-background">{count}</span>}
-    </Button>
-  );
-}
-
 export function Doctor({ checks, onRetry }: { checks: Check[] | null; onRetry: () => void }) {
   const need = (checks ?? []).filter((c) => c.level !== 'ok').sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error'));
   const fine = (checks ?? []).filter((c) => c.level === 'ok');
   return (
-    <main className="mx-auto w-full max-w-4xl p-8">
+    <div>
       <div className="flex items-start gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold">
+          <h1 className="text-xl font-bold">
             {!checks ? '調べています' : need.length ? `対応が必要なものが ${need.length} 件あります` : 'すべてそろっています'}
           </h1>
           <p className="mt-1 text-muted">
@@ -60,7 +48,7 @@ export function Doctor({ checks, onRetry }: { checks: Check[] | null; onRetry: (
       </div>
       {need.length > 0 && <List title={`対応が必要（${need.length}）`} checks={need} />}
       {fine.length > 0 && <List title={`問題なし（${fine.length}）`} checks={fine} />}
-    </main>
+    </div>
   );
 }
 

@@ -89,13 +89,6 @@ pub struct Preview {
     title: Option<String>,
 }
 
-/// できた節と、いまの段階（0 構成を決める、1 節を書く、2 サンプルを作る、3 サイトをビルド、4 完成）
-#[derive(Serialize)]
-pub struct Progress {
-    lectures: Vec<String>,
-    stage: u8,
-}
-
 fn millis(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -103,6 +96,21 @@ fn millis(t: SystemTime) -> u64 {
 fn lesson(root: &Path, id: String) -> Lesson {
     let dir = root.join(&id);
     Lesson { built: dir.join("site/dist/index.html").is_file(), title: title(&dir), meta: read_json(&root.join(format!("{id}.json"))), dir, id }
+}
+
+/// ひな形から、ハンズ音頭（handsondo.dev）用のヘッダーと案内を外す。
+/// おはやしの教材には要らず、部品の置き場所の handsondo は非公開なので、残すとほかの人の PC でサイトを組み立てられない
+fn without_hub(repo: &Path) -> Result<(), String> {
+    for name in ["site/package.json", "site/astro.config.mjs", "README.md"] {
+        let path = repo.join(name);
+        let text = fs::read_to_string(&path).map_err(|e| format!("ひな形の {name} を読めませんでした: {e}"))?;
+        fs::write(&path, drop_hub_lines(&text)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn drop_hub_lines(text: &str) -> String {
+    text.split_inclusive('\n').filter(|l| !l.contains("handsondo") && !l.contains("ハンズ音頭") && l.trim() != "## その他のハンズオン").collect()
 }
 
 #[tauri::command(async)]
@@ -119,6 +127,7 @@ pub fn create_lesson(lessons: State<Lessons>, form: Value) -> Result<Lesson, Str
     run(&skills, "git", &["clone", "-q", "--depth", "1", SKILL])?;
     // 教材のリポジトリに入れ子の git を残さない
     let _ = fs::remove_dir_all(skills.join("handson-builder/.git"));
+    without_hub(&skills.join("handson-builder/templates/repo"))?;
     Ok(lesson(&root, id))
 }
 
@@ -139,6 +148,16 @@ pub fn archive_lesson(lessons: State<Lessons>, id: String, archived: bool) -> Re
     lessons.set_meta(&id, "archived", json!(archived))
 }
 
+/// 教材のフォルダを、エクスプローラーや Finder で開く
+#[tauri::command]
+pub fn open_lesson_folder(lessons: State<Lessons>, id: String) -> Result<(), String> {
+    let dir = lessons.root().join(&id);
+    if !is_id(&id) || !dir.is_dir() {
+        return Err("教材が見つかりません".into());
+    }
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// 教材のフォルダと、隣の <id>.json を、OS のごみ箱に移す
 #[tauri::command(async)]
 pub fn delete_lesson(lessons: State<Lessons>, id: String) -> Result<(), String> {
@@ -152,39 +171,6 @@ pub fn delete_lesson(lessons: State<Lessons>, id: String) -> Result<(), String> 
         trash::delete(meta).map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-#[tauri::command]
-pub fn progress(lessons: State<Lessons>, id: String) -> Option<Progress> {
-    is_id(&id).then(|| read_progress(&lessons.root().join(&id)))
-}
-
-fn dirs(p: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<_> = fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
-    v.sort();
-    v
-}
-
-fn read_progress(dir: &Path) -> Progress {
-    let found: Vec<PathBuf> = dirs(&dir.join("sections")).iter().flat_map(|s| dirs(s)).collect();
-    let lectures = found
-        .iter()
-        .filter_map(|l| fs::read_to_string(l.join("LECTURE.md")).ok())
-        .filter_map(|t| t.lines().find_map(|l| l.strip_prefix("# ").or_else(|| l.strip_prefix("title: "))).map(|t| t.trim_matches(['"', '\'', ' ']).to_owned()))
-        .collect();
-    let has_sample = found.iter().any(|l| dirs(l).iter().any(|d| d.file_name().is_some_and(|n| n != "images")));
-    let stage = if dir.join("site/dist/index.html").is_file() {
-        4
-    } else if dir.join("site/node_modules").is_dir() {
-        3
-    } else if has_sample {
-        2
-    } else if !found.is_empty() {
-        1
-    } else {
-        0
-    };
-    Progress { lectures, stage }
 }
 
 #[tauri::command]
@@ -406,20 +392,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 作りかけの段階がわかる() {
-        let dir = std::env::temp_dir().join(format!("ohayashi-progress-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        assert_eq!(read_progress(&dir).stage, 0);
-        let l = dir.join("sections/01-a/01-b");
-        fs::create_dir_all(&l).unwrap();
-        fs::write(l.join("LECTURE.md"), "# かごを動かす\n").unwrap();
-        let p = read_progress(&dir);
-        assert_eq!((p.stage, p.lectures), (1, vec!["かごを動かす".to_owned()]));
-        fs::create_dir_all(l.join("example")).unwrap();
-        assert_eq!(read_progress(&dir).stage, 2);
-        fs::create_dir_all(dir.join("site/node_modules")).unwrap();
-        assert_eq!(read_progress(&dir).stage, 3);
-        fs::remove_dir_all(dir).unwrap();
+    fn ひな形からハンズ音頭の部品を外す() {
+        let config = "import starlight from '@astrojs/starlight';\n// ハンズ音頭への案内\nimport handsondo from '@handsondo/starlight';\n      plugins: [handsondo()],\n      title: 'x',\n";
+        assert_eq!(drop_hub_lines(config), "import starlight from '@astrojs/starlight';\n      title: 'x',\n");
+        let package = "{\n  \"a\": \"1\",\n  \"@handsondo/starlight\": \"github:seekseep/handsondo#path:/packages/starlight\",\n  \"astro\": \"7\"\n}\n";
+        assert!(serde_json::from_str::<Value>(&drop_hub_lines(package)).is_ok());
     }
 
     #[test]

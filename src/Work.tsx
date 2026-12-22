@@ -1,29 +1,33 @@
-import { ChatConversation, ChatMessage, PromptInput } from '@heroui-pro/react';
-import { Markdown } from '@heroui-pro/react/markdown';
 import { Resizable } from '@heroui-pro/react/resizable';
 import { Alert, Button, Spinner } from '@heroui/react';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Bar } from './Bar';
+import { Chat } from './Chat';
 import { Publish } from './Publish';
-import { ToolRow } from './ToolRow';
-import { clock, type Item, type LessonState } from './useLesson';
+import type { LessonState } from './useLesson';
 
-/** サイトエディター。上の帯で名前と公開、左で指示、右で教材を見る */
-export function Work({ state, onHome, doctor }: { state: LessonState; onHome: () => void; doctor: ReactNode }) {
-  const { lesson, items, preview, running, elapsed } = state;
-  const [value, setValue] = useState('');
+/** 一覧の右クリックから頼まれたこと */
+export type Ask = { id: string; what: 'rename' | 'publish' };
+type Props = { state: LessonState; menu: ReactNode; ask: Ask | null; onAsked: () => void; onRetry: () => void; onBack: () => void };
+
+/** 教材の画面。上の帯で名前と公開、左でチャット、右でサイトを見る */
+export function Work({ state, menu, ask, onAsked, onRetry, onBack }: Props) {
+  const { lesson, preview, running } = state;
   const [publishing, setPublishing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null); // 書き換えているサイト名
   const [error, setError] = useState('');
   const busy = running || renaming;
   const name = preview?.title || lesson?.meta.form?.topic || '';
 
-  const submit = () => {
-    const text = value.trim();
-    if (!text || busy) return;
-    setValue('');
-    void state.send(text);
-  };
+  useEffect(() => {
+    if (!ask || !preview || busy) return;
+    if (ask.what === 'publish') setPublishing(true);
+    else setDraft(name);
+    onAsked();
+  }, [ask, preview, busy]);
+
   async function rename(title: string) {
     setRenaming(true);
     setError('');
@@ -38,11 +42,8 @@ export function Work({ state, onHome, doctor }: { state: LessonState; onHome: ()
 
   return (
     <>
-      <header className="flex h-14 flex-none items-center gap-2 border-b border-separator px-5">
-        <Button isIconOnly size="sm" variant="ghost" aria-label="一覧に戻る" onPress={onHome}>
-          ←
-        </Button>
-        <Title name={name} isDisabled={!preview || busy} onRename={(title) => void rename(title)} />
+      <Bar menu={menu}>
+        <Title name={name} draft={draft} setDraft={setDraft} isDisabled={!preview || busy} onRename={(title) => void rename(title)} />
         {renaming && (
           <span role="status" className="flex flex-none items-center gap-2 text-sm text-muted">
             <Spinner size="sm" />
@@ -53,9 +54,8 @@ export function Work({ state, onHome, doctor }: { state: LessonState; onHome: ()
           <Button size="sm" isDisabled={!preview || busy} onPress={() => setPublishing(true)}>
             公開
           </Button>
-          {doctor}
         </div>
-      </header>
+      </Bar>
       {error && (
         <Alert status="danger" className="flex-none rounded-none">
           <Alert.Indicator />
@@ -69,45 +69,36 @@ export function Work({ state, onHome, doctor }: { state: LessonState; onHome: ()
       )}
       <Resizable autoSaveId="editor" className="min-h-0 flex-1" orientation="horizontal">
         <Resizable.Panel id="chat" defaultSize="30%" minSize="22%" className="flex min-h-0 flex-col">
-          <ChatConversation className="min-h-0 flex-1" resize="instant">
-            <ChatConversation.Content className="flex flex-col gap-3 p-4">
-              {items.length === 0 && <p className="text-sm text-muted">直したいところを書くと、Claude が教材を直します。</p>}
-              {items.map((item) => (
-                <Row key={item.id} item={item} />
-              ))}
-            </ChatConversation.Content>
-            <ChatConversation.ScrollButton aria-label="一番下へ" />
-          </ChatConversation>
-          <div className="flex-none p-4 pt-0">
-            {running && <p className="mb-2 text-xs text-muted">作業中・{clock(elapsed)}</p>}
-            <PromptInput
-              value={value}
-              onValueChange={setValue}
-              onSubmit={submit}
-              onStop={state.cancel}
-              status={running ? 'streaming' : 'ready'}
-              maxHeight={220}
-            >
-              <PromptInput.Shell>
-                <PromptInput.Content>
-                  <PromptInput.TextArea aria-label="指示" placeholder="「ここを直して」のように指示を書く" />
-                </PromptInput.Content>
-                <PromptInput.Toolbar>
-                  <PromptInput.ToolbarEnd>
-                    <PromptInput.Send aria-label={running ? '止める' : '送る'} />
-                  </PromptInput.ToolbarEnd>
-                </PromptInput.Toolbar>
-              </PromptInput.Shell>
-            </PromptInput>
-          </div>
+          {!running && !preview && (
+            <div className="flex-none p-4 pb-0">
+              <Alert status="danger">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title className="break-all">{state.error ?? 'まだ最後までできていません'}</Alert.Title>
+                  <Alert.Description>できたところまでは残っています</Alert.Description>
+                  <div className="mt-3 flex gap-2">
+                    <Button size="sm" onPress={onRetry}>
+                      続きから作り直す
+                    </Button>
+                    <Button size="sm" variant="outline" onPress={onBack}>
+                      入力に戻る
+                    </Button>
+                  </div>
+                </Alert.Content>
+              </Alert>
+            </div>
+          )}
+          <Chat chat={state} onSend={state.send} isDisabled={busy} empty={preview ? '直したいところを書くと、Claude が教材を直します。' : ''} placeholder="「ここを直して」のように指示を書く" />
         </Resizable.Panel>
         <Resizable.Handle type="pill" aria-label="左右の幅を変える" />
-        <Resizable.Panel id="site" minSize="35%" className="flex min-h-0 flex-col">
-          {preview ? (
-            <Browser url={preview.url} version={preview.version} />
-          ) : (
-            <div className="grid flex-1 place-items-center text-sm text-muted">まだサイトができていません。左から「続きを作って」と送ってください</div>
-          )}
+        <Resizable.Panel id="site" minSize="35%" className="flex min-h-0 flex-col pr-2 pb-2">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-separator bg-surface">
+            {preview ? (
+              <Browser url={preview.url} version={preview.version} />
+            ) : (
+              <div className="grid flex-1 place-items-center text-sm text-muted">{running ? 'できあがると、ここにサイトが出ます' : 'まだサイトができていません'}</div>
+            )}
+          </div>
         </Resizable.Panel>
       </Resizable>
       {lesson && <Publish lesson={lesson} isOpen={publishing} onOpenChange={setPublishing} />}
@@ -116,8 +107,8 @@ export function Work({ state, onHome, doctor }: { state: LessonState; onHome: ()
 }
 
 /** サイト名。ダブルクリック（キーボードなら Enter）で、その場で書き換える */
-function Title({ name, isDisabled, onRename }: { name: string; isDisabled: boolean; onRename: (title: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
+type TitleProps = { name: string; draft: string | null; setDraft: (s: string | null) => void; isDisabled: boolean; onRename: (title: string) => void };
+function Title({ name, draft, setDraft, isDisabled, onRename }: TitleProps) {
   if (draft === null)
     return (
       <h1 className="min-w-0 truncate font-bold">
@@ -214,42 +205,4 @@ function Browser({ url, version }: { url: string; version: number }) {
       <iframe key={version} ref={frame} src={src} title="教材のプレビュー" className="min-h-0 w-full flex-1 border-0 bg-white" />
     </>
   );
-}
-
-// 返事の中のリンクは、アプリの画面を切り替えずに、いつものブラウザで開く
-const LINKS: ComponentProps<typeof Markdown>['components'] = {
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      onClick={(e) => {
-        e.preventDefault();
-        if (href?.startsWith('https://')) void invoke('open_url', { url: href });
-      }}
-    >
-      {children}
-    </a>
-  ),
-};
-
-function Row({ item }: { item: Item }) {
-  if (item.kind === 'user')
-    return (
-      <ChatMessage.User>
-        <ChatMessage.Bubble>
-          <ChatMessage.Content className="whitespace-pre-wrap">{item.text}</ChatMessage.Content>
-        </ChatMessage.Bubble>
-      </ChatMessage.User>
-    );
-  if (item.kind === 'assistant')
-    return (
-      <ChatMessage.Assistant>
-        <ChatMessage.Body>
-          <ChatMessage.Content>
-            <Markdown components={LINKS}>{item.text}</Markdown>
-          </ChatMessage.Content>
-        </ChatMessage.Body>
-      </ChatMessage.Assistant>
-    );
-  if (item.kind === 'notice') return <p className="text-sm break-all text-danger">{item.text}</p>;
-  return <ToolRow item={item} />;
 }

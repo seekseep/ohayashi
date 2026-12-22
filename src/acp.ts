@@ -5,6 +5,8 @@ import { listen } from '@tauri-apps/api/event';
 
 type Json = any;
 export type PermissionOption = { optionId: string; name: string; kind: string };
+/** どの Claude か。lesson は教材用、rules はルールの整理用 */
+export type AgentKey = 'lesson' | 'rules';
 export type Handlers = {
   onUpdate: (update: Json) => void;
   onPermission: (toolCall: Json, options: PermissionOption[]) => Promise<string | null>;
@@ -17,24 +19,29 @@ export class AcpClient {
   private unlisten: (() => void)[] = [];
   sessionId = '';
 
-  constructor(private handlers: Handlers) {}
+  constructor(
+    private key: AgentKey,
+    private handlers: Handlers,
+  ) {}
 
   async start(dir: string) {
-    this.unlisten.push(await listen<string>('agent-line', (e) => void this.receive(e.payload)));
+    this.unlisten.push(await listen<string>(`agent-line-${this.key}`, (e) => void this.receive(e.payload)));
     this.unlisten.push(
-      await listen<string>('agent-exit', (e) => {
+      await listen<string>(`agent-exit-${this.key}`, (e) => {
         for (const p of this.pending.values()) p.reject(new Error(e.payload));
         this.pending.clear();
         this.handlers.onExit(e.payload);
       }),
     );
-    await invoke('agent_start', { dir });
+    await invoke('agent_start', { key: this.key, dir });
     await this.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: {},
       clientInfo: { name: 'ohayashi', title: 'おはやし', version: '0.0.1' },
     });
-    const session = await this.request('session/new', { cwd: dir, mcpServers: [] });
+    // 作業中の文がそのまま画面に出るので、日本語で書かせる
+    const append = '利用者は日本語しか読まない。作業の合間の短い報告も含めて、利用者に見える文は、最初の一言からすべて日本語で書く。';
+    const session = await this.request('session/new', { cwd: dir, mcpServers: [], _meta: { systemPrompt: { append } } });
     this.sessionId = session.sessionId;
     // 許可の判断は Claude に任せ、迷うものだけ画面で聞く。使えないときは、ファイルの編集だけを自動で許可する
     const modes: string[] = (session.modes?.availableModes ?? []).map((m: Json) => m.id);
@@ -52,11 +59,11 @@ export class AcpClient {
 
   async stop() {
     this.unlisten.forEach((f) => f());
-    await invoke('agent_stop');
+    await invoke('agent_stop', { key: this.key });
   }
 
   private write(message: Json) {
-    return invoke('agent_send', { line: JSON.stringify(message) });
+    return invoke('agent_send', { key: this.key, line: JSON.stringify(message) });
   }
 
   private request(method: string, params: Json): Promise<Json> {

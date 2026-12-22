@@ -1,1 +1,1 @@
-{ "identifier": "default", "windows": ["main"], "permissions": ["core:default", "dialog:allow-open"] }
+{ "identifier": "default", "windows": ["main", "wizard", "progress", "settings"], "permissions": ["core:default", "dialog:allow-open"] }

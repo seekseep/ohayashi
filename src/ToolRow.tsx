@@ -1,5 +1,5 @@
 import { ChatTool } from '@heroui-pro/react/chat-tool';
-import type { Tool } from './useLesson';
+import type { Tool } from './useChat';
 
 // 長いコマンドがそのまま見出しに来るので、短くする。許可を聞くときは、判断できるよう全部見せる
 const short = (s: string) => {

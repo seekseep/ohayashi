@@ -3,15 +3,46 @@ import { PromptSuggestion } from '@heroui-pro/react/prompt-suggestion';
 import { RadioButtonGroup } from '@heroui-pro/react/radio-button-group';
 import { Stepper } from '@heroui-pro/react/stepper';
 import { Alert, Button, Card, Label, NumberField, Slider, Switch, TextArea } from '@heroui/react';
-import { useState, type ReactNode } from 'react';
-import { hasStackStep, LEARNER, OS, summary, TECH, THEMES, topicsFor, WEB_DEFAULT, type Form, type Theme } from './form';
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useState, type ReactNode } from 'react';
+import { folderLabel, hasStackStep, LEARNER, OS, summary, TECH, THEMES, topicsFor, WEB_DEFAULT, type Form, type RuleFolder, type Theme } from './form';
+import type { RulesState } from './Rules';
+import { closeWindow, order, useShared } from './shared';
+import { worst } from './Doctor';
 
-type Props = { form: Form; setForm: (f: Form) => void; blocked: boolean; onCreate: () => void; onDoctor: () => void };
+/** 「新しく作る」のウィンドウ。作り始めるのは主のウィンドウ */
+export function WizardWindow() {
+  const shared = useShared();
+  const [form, setForm] = useState<Form | null>(null);
+  // 開いたときの内容だけを受け取る。あとは、このウィンドウの中で書き換える
+  useEffect(() => {
+    if (shared) setForm((f) => f ?? shared.form);
+  }, [shared]);
+  if (!shared || !form) return null;
+  return (
+    <Wizard
+      form={form}
+      setForm={setForm}
+      busy={shared.busy}
+      blocked={!shared.checks || worst(shared.checks) === 'error'}
+      onDoctor={() => void order({ do: 'doctor' })}
+      onCreate={() => void order({ do: 'create', form }).then(closeWindow)}
+    />
+  );
+}
 
-export function Wizard({ form, setForm, blocked, onCreate, onDoctor }: Props) {
+type Props = { form: Form; setForm: (f: Form) => void; busy: boolean; blocked: boolean; onCreate: () => void; onDoctor: () => void };
+
+function Wizard({ form, setForm, busy, blocked, onCreate, onDoctor }: Props) {
   const [name, setName] = useState('テーマ');
   const [suggested, setSuggested] = useState('');
-  const steps = ['テーマ', ...(hasStackStep(form.theme) ? ['構成'] : []), '題材', '時間', '対象者', '確認'];
+  const [rules, setRules] = useState<RuleFolder[]>([]); // ルールが入っているフォルダ。1 件もなければ、ルールの段を出さない
+  useEffect(() => {
+    invoke<RulesState>('rules_state')
+      .then((s) => setRules([...s.folders, ''].map((name) => ({ name, titles: s.rules.filter((r) => r.folder === name).map((r) => r.title) })).filter((f) => f.titles.length)))
+      .catch((e) => console.error('ルールを読めませんでした', e));
+  }, []);
+  const steps = ['テーマ', ...(hasStackStep(form.theme) ? ['構成'] : []), '題材', '時間', '対象者', ...(rules.length ? ['ルール'] : []), '確認'];
   const at = steps.indexOf(name);
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
   const ready = name === 'テーマ' ? form.theme !== null && form.os.length > 0 : name === '題材' ? form.topic.trim() !== '' : true;
@@ -27,8 +58,8 @@ export function Wizard({ form, setForm, blocked, onCreate, onDoctor }: Props) {
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col p-8">
-      <Stepper currentStep={at} aria-label="入力の進み具合">
+    <div className="flex h-full bg-background">
+      <Stepper orientation="vertical" className="w-44 flex-none p-5" currentStep={at} aria-label="入力の進み具合">
         {steps.map((s) => (
           <Stepper.Step key={s}>
             <Stepper.Indicator />
@@ -39,62 +70,73 @@ export function Wizard({ form, setForm, blocked, onCreate, onDoctor }: Props) {
           </Stepper.Step>
         ))}
       </Stepper>
-      <div className="flex flex-1 flex-col gap-5 py-6">
-        {name === 'テーマ' && <ThemeStep form={form} set={set} />}
-        {name === '構成' && <StackStep form={form} set={set} />}
-        {name === '題材' && <TopicStep form={form} set={set} onPick={setSuggested} />}
-        {name === '時間' && <HoursStep form={form} set={set} />}
-        {name === '対象者' && <LearnerStep form={form} set={set} />}
-        {name === '確認' && (
-          <>
-            <Head title="この内容で作ります" />
-            <Card className="gap-0 py-1">
-              <dl className="divide-y divide-separator">
-                {summary(form).map(([step, label, value]) => (
-                  <div key={label} className="flex items-center gap-4 py-3">
-                    <dt className="w-20 flex-none text-sm text-muted">{label}</dt>
-                    <dd className="min-w-0 flex-1 break-words">{value}</dd>
-                    <Button size="sm" variant="outline" aria-label={`${label}を直す`} onPress={() => setName(step)}>
-                      直す
-                    </Button>
-                  </div>
-                ))}
-              </dl>
-            </Card>
-            {blocked && (
-              <Alert status="danger">
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Title>足りないものがあるので、まだ作れません</Alert.Title>
-                  <Alert.Description>ドクターで直し方を見てください</Alert.Description>
-                </Alert.Content>
-                <Button size="sm" onPress={onDoctor}>
-                  ドクターを開く
-                </Button>
-              </Alert>
-            )}
-          </>
-        )}
-      </div>
-      <div className="flex justify-between">
-        {at > 0 ? (
-          <Button variant="outline" size="lg" onPress={() => setName(steps[at - 1])}>
-            戻る
-          </Button>
-        ) : (
-          <span />
-        )}
-        {name === '確認' ? (
-          <Button size="lg" isDisabled={blocked} onPress={onCreate}>
-            作る
-          </Button>
-        ) : (
-          <Button size="lg" isDisabled={!ready} onPress={() => move(steps[at + 1])}>
-            {steps[at + 1] === '確認' ? '確認へ' : '次へ'}
-          </Button>
-        )}
-      </div>
-    </main>
+      <main className="m-3 ml-0 flex min-w-0 flex-1 flex-col rounded-2xl border border-separator bg-surface">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto p-6">
+          {name === 'テーマ' && <ThemeStep form={form} set={set} />}
+          {name === '構成' && <StackStep form={form} set={set} />}
+          {name === '題材' && <TopicStep form={form} set={set} onPick={setSuggested} />}
+          {name === '時間' && <HoursStep form={form} set={set} />}
+          {name === '対象者' && <LearnerStep form={form} set={set} />}
+          {name === 'ルール' && <RulesStep form={form} set={set} rules={rules} />}
+          {name === '確認' && (
+            <>
+              <Head title="この内容で作ります" />
+              <Card className="gap-0 py-1">
+                <dl className="divide-y divide-separator">
+                  {summary(form, rules).map(([step, label, value]) => (
+                    <div key={label} className="flex items-center gap-4 py-3">
+                      <dt className="w-20 flex-none text-sm text-muted">{label}</dt>
+                      <dd className="min-w-0 flex-1 break-words">{value}</dd>
+                      <Button size="sm" variant="outline" aria-label={`${label}を直す`} onPress={() => setName(step)}>
+                        直す
+                      </Button>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+              {busy && (
+                <Alert status="warning">
+                  <Alert.Indicator />
+                  <Alert.Content>
+                    <Alert.Title>ほかの教材の作業が終わると作れます</Alert.Title>
+                  </Alert.Content>
+                </Alert>
+              )}
+              {blocked && (
+                <Alert status="danger">
+                  <Alert.Indicator />
+                  <Alert.Content>
+                    <Alert.Title>足りないものがあるので、まだ作れません</Alert.Title>
+                    <Alert.Description>ドクターで直し方を見てください</Alert.Description>
+                  </Alert.Content>
+                  <Button size="sm" onPress={onDoctor}>
+                    ドクターを開く
+                  </Button>
+                </Alert>
+              )}
+            </>
+          )}
+        </div>
+        <div className="flex flex-none justify-between border-t border-separator px-6 py-4">
+          {at > 0 ? (
+            <Button variant="outline" size="lg" onPress={() => setName(steps[at - 1])}>
+              戻る
+            </Button>
+          ) : (
+            <span />
+          )}
+          {name === '確認' ? (
+            <Button size="lg" isDisabled={blocked || busy} onPress={onCreate}>
+              作る
+            </Button>
+          ) : (
+            <Button size="lg" isDisabled={!ready} onPress={() => move(steps[at + 1])}>
+              {steps[at + 1] === '確認' ? '確認へ' : '次へ'}
+            </Button>
+          )}
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -264,6 +306,35 @@ function LearnerStep({ form, set }: StepProps) {
         </RadioButtonGroup>
       ))}
       <Area label="ほかに伝えたいこと（なくてもよい）" placeholder="自由に書いてください" value={form.note} onChange={(note) => set({ note })} />
+    </>
+  );
+}
+
+function RulesStep({ form, set, rules }: StepProps & { rules: RuleFolder[] }) {
+  const id = (name: string) => `f:${name}`; // 「フォルダなし」の空の名前も、選択肢の値にできるようにする
+  return (
+    <>
+      <Head title="どのルールを使いますか？" help="フォルダごとに選べます。使わないものは外してください" />
+      <CheckboxButtonGroup
+        aria-label="使うルール"
+        layout="grid"
+        className="grid-cols-2"
+        value={rules.filter((r) => !form.skipRules.includes(r.name)).map((r) => id(r.name))}
+        onChange={(picked) => set({ skipRules: rules.filter((r) => !picked.includes(id(r.name))).map((r) => r.name) })}
+      >
+        {rules.map((r) => (
+          <CheckboxButtonGroup.Item key={r.name} value={id(r.name)} className="h-full items-start">
+            <CheckboxButtonGroup.ItemContent>
+              <strong className="pr-6">
+                {folderLabel(r.name)}
+                <span className="ml-2 text-xs font-normal text-muted">{r.titles.length} 件</span>
+              </strong>
+              <span className="mt-1 line-clamp-3 text-sm text-muted">{r.titles.join('、')}</span>
+            </CheckboxButtonGroup.ItemContent>
+            <CheckboxButtonGroup.Indicator />
+          </CheckboxButtonGroup.Item>
+        ))}
+      </CheckboxButtonGroup>
     </>
   );
 }
